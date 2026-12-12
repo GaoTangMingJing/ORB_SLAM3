@@ -10,14 +10,15 @@
 
 ```bash
 docker start orb_slam3
-docker exec -it -w /root/ORB_SLAM3/ORB_SLAM3 orb_slam3 bash
+docker exec -it orb_slam3 bash
 ```
 
-进入容器后运行：
+## 建图
+
+进入容器后，在任意目录执行以下命令。
 
 ```bash
-cd /root/ORB_SLAM3/ORB_SLAM3
-./Examples/Stereo/stereo_realsense_D435i
+/root/ORB_SLAM3/ORB_SLAM3/mapping
 ```
 
 默认使用 `Vocabulary/ORBvoc.txt` 和 `Examples/Stereo/RealSense_D435i.yaml`。也可在命令后依次指定词汇表和配置模板路径。
@@ -26,11 +27,14 @@ cd /root/ORB_SLAM3/ORB_SLAM3
 
 ## 纯定位
 
-在同一容器源码目录运行，以下命令任选一条。
+在容器内任意目录任选一条命令。
 
 ```bash
-./localize
-./localize maps/D435i_20261212_171846_tlnmrz
+# 自动加载最新地图
+/root/ORB_SLAM3/ORB_SLAM3/localize
+
+# 指定地图，请替换为实际目录名
+/root/ORB_SLAM3/ORB_SLAM3/localize /root/ORB_SLAM3/ORB_SLAM3/maps/D435i_20261212_171846_tlnmrz
 ```
 
 默认按目录名中的北京时间选择最新的建图记录，跳过缺少或为空的 `map.osa`、`D435i.yaml`。手动指定时可传目录或 `map.osa` 路径。
@@ -39,7 +43,7 @@ cd /root/ORB_SLAM3/ORB_SLAM3
 
 ## 建图输出
 
-每次建图的文件保存在 `maps/D435i_日期_时间_随机码/`，包括：
+每次建图的文件保存在 `/root/ORB_SLAM3/ORB_SLAM3/maps/D435i_日期_时间_随机码/`，包括：
 
 - `D435i.yaml`：本次运行的相机参数
 - `map.osa`：保存的 ORB-SLAM3 地图
