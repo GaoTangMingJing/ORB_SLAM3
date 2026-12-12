@@ -354,6 +354,12 @@ void Viewer::Run()
             menuReset = false;
         }
 
+        if(menuStop && mpSystem->stopOnTrackingThread)
+        {
+            mpSystem->viewerRequestedStop = true;
+            break;
+        }
+
         if(menuStop)
         {
             if(bLocalizationMode)

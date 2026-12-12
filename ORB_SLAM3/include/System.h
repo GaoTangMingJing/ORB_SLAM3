@@ -26,6 +26,7 @@
 #include<stdlib.h>
 #include<string>
 #include<thread>
+#include <atomic>
 #include<opencv2/core/core.hpp>
 
 #include "Tracking.h"
@@ -139,6 +140,10 @@ public:
     // This function must be called before saving the trajectory.
     void Shutdown();
     bool isShutDown();
+
+    // Opt in when the tracking thread owns finalization.
+    std::atomic<bool> stopOnTrackingThread{false};
+    std::atomic<bool> viewerRequestedStop{false};
 
     // Save camera trajectory in the TUM RGB-D dataset format.
     // Only for stereo and RGB-D. This method does not work for monocular.

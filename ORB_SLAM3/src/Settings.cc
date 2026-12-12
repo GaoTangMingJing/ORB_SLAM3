@@ -335,6 +335,9 @@ namespace ORB_SLAM3 {
 
         //Load stereo extrinsic calibration
         if(cameraType_ == Rectified){
+            // Rectified stereo uses one shared intrinsic calibration.
+            originalCalib2_ = originalCalib1_;
+            calibration2_ = calibration1_;
             b_ = readParameter<float>(fSettings,"Stereo.b",found);
             bf_ = b_ * calibration1_->getParameter(0);
         }

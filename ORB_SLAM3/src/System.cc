@@ -521,8 +521,32 @@ void System::Shutdown()
 
     cout << "Shutdown" << endl;
 
-    mpLocalMapper->RequestFinish();
-    mpLoopCloser->RequestFinish();
+    if(stopOnTrackingThread)
+    {
+        if(mpViewer)
+        {
+            mpViewer->RequestFinish();
+            mptViewer->join();
+        }
+        // Loop closing and global BA may still need the local mapper.
+        mpLoopCloser->RequestFinish();
+        mptLoopClosing->join();
+        while(mpLoopCloser->isRunningGBA())
+            usleep(5000);
+        mpLocalMapper->RequestFinish();
+        mptLocalMapping->join();
+        bool hasKeyframes = false;
+        for (auto* map : mpAtlas->GetAllMaps())
+            if (map->KeyFramesInMap() > 0)
+                hasKeyframes = true;
+        if (!hasKeyframes)
+            throw std::runtime_error("No keyframes yet. Atlas not saved.");
+    }
+    else
+    {
+        mpLocalMapper->RequestFinish();
+        mpLoopCloser->RequestFinish();
+    }
     /*if(mpViewer)
     {
         mpViewer->RequestFinish();
@@ -1431,12 +1455,17 @@ void System::SaveAtlas(int type){
         else if(type == BINARY_FILE) // File binary
         {
             cout << "Starting to write the save binary file" << endl;
-            std::remove(pathSaveFileName.c_str());
-            std::ofstream ofs(pathSaveFileName, std::ios::binary);
-            boost::archive::binary_oarchive oa(ofs);
-            oa << strVocabularyName;
-            oa << strVocabularyChecksum;
-            oa << mpAtlas;
+            const string temporary = pathSaveFileName + ".part";
+            std::ofstream ofs;
+            ofs.exceptions(std::ios::badbit | std::ios::failbit);
+            ofs.open(temporary, std::ios::binary);
+            {
+                boost::archive::binary_oarchive oa(ofs);
+                oa << strVocabularyName << strVocabularyChecksum << mpAtlas;
+            }
+            ofs.close();
+            if(std::rename(temporary.c_str(), pathSaveFileName.c_str()) != 0)
+                throw std::runtime_error("Cannot publish atlas: " + pathSaveFileName);
             cout << "End to write save binary file" << endl;
         }
     }

@@ -94,3 +94,6 @@ borrar/*
 
 # Local development logs
 *.log
+
+# Generated stereo mapping sessions
+/maps/D435i_*/
