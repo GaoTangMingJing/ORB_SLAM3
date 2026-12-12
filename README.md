@@ -1,0 +1,41 @@
+# ORB-SLAM3 D435i
+
+本项目使用 Intel RealSense D435i 的左右红外相机运行双目 ORB-SLAM3。当前入口是独立 C++ 程序，不需要启动 ROS。
+
+## 启动
+
+启动容器
+
+在笔记本终端执行：
+
+```bash
+docker start orb_slam3
+docker exec -it -w /root/ORB_SLAM3/ORB_SLAM3 orb_slam3 bash
+```
+
+进入容器后运行：
+
+```bash
+./Examples/Stereo/stereo_realsense_D435i Vocabulary/ORBvoc.txt Examples/Stereo/RealSense_D435i.yaml
+```
+
+程序会读取 D435i 的左右红外图像，并在启动时读取相机内参和双目基线，生成本次运行的配置文件。运行期间按 `Ctrl+C` 正常退出，程序会保存地图和轨迹。
+
+## 输出
+
+每次运行的文件保存在 `maps/D435i_日期_时间_随机码/`，包括：
+
+- `D435i.yaml`：本次运行的相机参数
+- `map.osa`：保存的 ORB-SLAM3 地图
+- `CameraTrajectory.txt`：相机轨迹
+- `KeyFrameTrajectory.txt`：关键帧轨迹
+
+这些文件位于笔记本项目目录的 `ORB_SLAM3/maps/` 下。启动前需连接 D435i，并使用已配置好相机 USB、显示窗口和依赖库的 `orb_slam3` 容器。
+
+## 重新编译
+
+在容器内进入 `/root/ORB_SLAM3/ORB_SLAM3` 后执行：
+
+```bash
+cmake --build build -j4 --target stereo_realsense_D435i
+```
