@@ -40,17 +40,13 @@ Verbose::eLevel Verbose::th = Verbose::VERBOSITY_NORMAL;
 
 System::System(const string &strVocFile, const string &strSettingsFile, const eSensor sensor,
                const bool bUseViewer, const int initFr, const string &strSequence):
+    System(strVocFile, strSettingsFile, sensor, bUseViewer, initFr, strSequence, "") {}
+
+System::System(const string &strVocFile, const string &strSettingsFile, eSensor sensor,
+               bool bUseViewer, int initFr, const string &strSequence, const string& fixedAtlas):
     mSensor(sensor), mpViewer(static_cast<Viewer*>(NULL)), mbReset(false), mbResetActiveMap(false),
     mbActivateLocalizationMode(false), mbDeactivateLocalizationMode(false), mbShutDown(false)
 {
-    // Output welcome message
-    cout << endl <<
-    "ORB-SLAM3 Copyright (C) 2017-2020 Carlos Campos, Richard Elvira, Juan J. Gómez, José M.M. Montiel and Juan D. Tardós, University of Zaragoza." << endl <<
-    "ORB-SLAM2 Copyright (C) 2014-2016 Raúl Mur-Artal, José M.M. Montiel and Juan D. Tardós, University of Zaragoza." << endl <<
-    "This program comes with ABSOLUTELY NO WARRANTY;" << endl  <<
-    "This is free software, and you are welcome to redistribute it" << endl <<
-    "under certain conditions. See LICENSE.txt." << endl << endl;
-
     cout << "Input sensor was set to: ";
 
     if(mSensor==MONOCULAR)
@@ -81,7 +77,6 @@ System::System(const string &strVocFile, const string &strSettingsFile, const eS
         mStrLoadAtlasFromFile = settings_->atlasLoadFile();
         mStrSaveAtlasToFile = settings_->atlasSaveFile();
 
-        cout << (*settings_) << endl;
     }
     else{
         settings_ = nullptr;
@@ -98,6 +93,13 @@ System::System(const string &strVocFile, const string &strSettingsFile, const eS
         }
     }
 
+    mTrackingState = Tracking::NO_IMAGES_YET;
+    fixedMap_ = !fixedAtlas.empty();
+    if (fixedMap_) {
+        mStrLoadAtlasFromFile = fixedAtlas;
+        mStrSaveAtlasToFile.clear();
+        ActivateLocalizationMode();
+    }
     node = fsSettings["loopClosing"];
     bool activeLC = true;
     if(!node.empty())
@@ -168,7 +170,20 @@ System::System(const string &strVocFile, const string &strSettingsFile, const eS
 
         loadedAtlas = true;
 
-        mpAtlas->CreateNewMap();
+        if (fixedMap_) {
+            Map* best = nullptr;
+            for (Map* map : mpAtlas->GetAllMaps()) {
+                if (!map || map->IsBad() || !map->KeyFramesInMap() || !map->MapPointsInMap()) continue;
+                if (!best || map->KeyFramesInMap() > best->KeyFramesInMap())
+                    best = map;
+            }
+            if (!best) throw runtime_error("No usable map in Atlas");
+            mpAtlas->ChangeMap(best);
+            cout << "Fixed map: " << best->KeyFramesInMap() << " keyframes, "
+                 << best->MapPointsInMap() << " points" << endl;
+        } else {
+            mpAtlas->CreateNewMap();
+        }
 
         //clock_t timeElapsed = clock() - start;
         //unsigned msElapsed = timeElapsed / (CLOCKS_PER_SEC / 1000);
@@ -483,6 +498,7 @@ void System::ActivateLocalizationMode()
 
 void System::DeactivateLocalizationMode()
 {
+    if (fixedMap_) return;
     unique_lock<mutex> lock(mMutexMode);
     mbDeactivateLocalizationMode = true;
 }
@@ -502,12 +518,14 @@ bool System::MapChanged()
 
 void System::Reset()
 {
+    if (fixedMap_) return;
     unique_lock<mutex> lock(mMutexReset);
     mbReset = true;
 }
 
 void System::ResetActiveMap()
 {
+    if (fixedMap_) return;
     unique_lock<mutex> lock(mMutexReset);
     mbResetActiveMap = true;
 }
@@ -1476,7 +1494,7 @@ bool System::LoadAtlas(int type)
     string strFileVoc, strVocChecksum;
     bool isRead = false;
 
-    string pathLoadFileName = "./";
+    string pathLoadFileName = mStrLoadAtlasFromFile.front() == '/' ? "" : "./";
     pathLoadFileName = pathLoadFileName.append(mStrLoadAtlasFromFile);
     pathLoadFileName = pathLoadFileName.append(".osa");
 

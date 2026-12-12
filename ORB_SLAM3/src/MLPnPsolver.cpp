@@ -1054,3 +1054,5 @@ namespace ORB_SLAM3 {
 		jacs(1, 5) = s3*t65-t14*t101*t167*t216*(1.0/2.0);
     }
 }//End namespace ORB_SLAM2
+
+ORB_SLAM3::MLPnPsolver::~MLPnPsolver() = default;

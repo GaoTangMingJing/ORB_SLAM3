@@ -65,14 +65,28 @@ static string writeSettings(const string& source, const rs2_intrinsics& left,
 
     if (mkdir("maps", 0755) != 0 && errno != EEXIST)
         throw runtime_error("Cannot create maps directory");
+    // Keep session folder names in China Standard Time even when the container uses UTC.
+    if (setenv("TZ", "Asia/Shanghai", 1) != 0)
+        throw runtime_error("Cannot set session timezone to Asia/Shanghai");
+    tzset();
     time_t now = time(nullptr);
+    struct tm local_time;
+    if (!localtime_r(&now, &local_time))
+        throw runtime_error("Cannot convert session time to local time");
     char folder[80];
-    strftime(folder, sizeof(folder), "maps/D435i_%Y%m%d_%H%M%S_XXXXXX", localtime(&now));
+    strftime(folder, sizeof(folder), "maps/D435i_%Y%m%d_%H%M%S_XXXXXX", &local_time);
     if (!mkdtemp(folder))
         throw runtime_error("Cannot create a new mapping session");
     string directory(folder);
     if (chmod(folder, 0755) != 0)
         throw runtime_error("Cannot set mapping directory permissions");
+    // Deleting output files requires write access to their parent directory.
+    if (geteuid() == 0)
+    {
+        struct stat owner{};
+        if (stat(".", &owner) != 0 || lchown(folder, owner.st_uid, owner.st_gid) != 0)
+            cerr << "Cannot adjust session directory ownership: " << folder << endl;
+    }
     ifstream input(source);
     if (!input)
         throw runtime_error("Cannot read " + source);
@@ -105,13 +119,16 @@ static string writeSettings(const string& source, const rs2_intrinsics& left,
 
 int main(int argc, char **argv) {
 
-    if (argc < 3 || argc > 4) {
+    const bool localize = argc > 1 && string(argv[1]) == "--localize";
+    if (argc == 2 || argc > 4 || (localize && argc != 3)) {
         cerr << endl
-             << "Usage: ./stereo_realsense_D435i path_to_vocabulary path_to_settings (trajectory_file_name)"
+             << "Usage: ./stereo_realsense_D435i [path_to_vocabulary path_to_settings [sequence_name]]"
              << endl;
         return 1;
     }
 
+    const string vocabulary = (localize || argc == 1) ? "Vocabulary/ORBvoc.txt" : argv[1];
+    const string settings = argc == 1 ? "Examples/Stereo/RealSense_D435i.yaml" : argv[2];
     string file_name;
 
     if (argc == 4) {
@@ -126,6 +143,26 @@ int main(int argc, char **argv) {
 
     sigaction(SIGINT, &sigIntHandler, NULL);
     sigaction(SIGTERM, &sigIntHandler, NULL);
+
+    // Desktop Docker runs without GPU passthrough or a desktop session.
+#if defined(__x86_64__)
+    if (access("/.dockerenv", F_OK) == 0)
+    {
+        setenv("LIBGL_ALWAYS_SOFTWARE", "1", 0);
+        setenv("PANGOLIN_WINDOW_URI", "x11:[sample_buffers=0,samples=0]//", 0);
+        setenv("NO_AT_BRIDGE", "1", 0);
+        if (!getenv("XDG_RUNTIME_DIR"))
+        {
+            const string path = "/run/user/" + to_string(getuid());
+            mkdir("/run/user", 0755);
+            mkdir(path.c_str(), 0700);
+            struct stat info{};
+            if (lstat(path.c_str(), &info) == 0 && S_ISDIR(info.st_mode)
+                && info.st_uid == getuid() && (info.st_mode & 0777) == 0700)
+                setenv("XDG_RUNTIME_DIR", path.c_str(), 0);
+        }
+    }
+#endif
 
     rs2::context ctx;
     auto devices = ctx.query_devices();
@@ -205,47 +242,33 @@ int main(int argc, char **argv) {
     rs2::stream_profile cam_right = pipe_profile.get_stream(RS2_STREAM_INFRARED, 2);
 
     const auto extrinsics = cam_right.get_extrinsics_to(cam_left);
-    const auto& Rlr = extrinsics.rotation;
     const auto& tlr = extrinsics.translation;
-    std::cout << "Tlr  = " << std::endl;
-    for(int i = 0; i<3; i++){
-        for(int j = 0; j<3; j++)
-            std::cout << Rlr[i*3 + j] << ", ";
-        std::cout << tlr[i] << "\n";
-    }
-
-
-
     rs2_intrinsics intrinsics_left = cam_left.as<rs2::video_stream_profile>().get_intrinsics();
-    cout << "Left camera: \n";
-    std::cout << " fx = " << intrinsics_left.fx << std::endl;
-    std::cout << " fy = " << intrinsics_left.fy << std::endl;
-    std::cout << " cx = " << intrinsics_left.ppx << std::endl;
-    std::cout << " cy = " << intrinsics_left.ppy << std::endl;
-    std::cout << " height = " << intrinsics_left.height << std::endl;
-    std::cout << " width = " << intrinsics_left.width << std::endl;
-    std::cout << " Coeff = " << intrinsics_left.coeffs[0] << ", " << intrinsics_left.coeffs[1] << ", " <<
-        intrinsics_left.coeffs[2] << ", " << intrinsics_left.coeffs[3] << ", " << intrinsics_left.coeffs[4] << ", " << std::endl;
-    std::cout << " Model = " << intrinsics_left.model << std::endl;
-
     rs2_intrinsics intrinsics_right = cam_right.as<rs2::video_stream_profile>().get_intrinsics();
-    cout << "Right camera: \n";
-    std::cout << " fx = " << intrinsics_right.fx << std::endl;
-    std::cout << " fy = " << intrinsics_right.fy << std::endl;
-    std::cout << " cx = " << intrinsics_right.ppx << std::endl;
-    std::cout << " cy = " << intrinsics_right.ppy << std::endl;
-    std::cout << " height = " << intrinsics_right.height << std::endl;
-    std::cout << " width = " << intrinsics_right.width << std::endl;
-    std::cout << " Coeff = " << intrinsics_right.coeffs[0] << ", " << intrinsics_right.coeffs[1] << ", " <<
-        intrinsics_right.coeffs[2] << ", " << intrinsics_right.coeffs[3] << ", " << intrinsics_right.coeffs[4] << ", " << std::endl;
-    std::cout << " Model = " << intrinsics_right.model << std::endl;
+    cout << "D435i IR stereo: " << intrinsics_left.width << "x" << intrinsics_left.height
+         << " @ " << cam_left.fps() << " FPS, baseline " << std::abs(tlr[0]) << " m" << endl;
 
 
     // Create SLAM system. It initializes all system threads and gets ready to process frames.
     string directory;
     try
     {
-        directory = writeSettings(argv[2], intrinsics_left, intrinsics_right,
+        if (localize) {
+            directory = argv[2];
+            cv::FileStorage saved(directory + "/D435i.yaml", cv::FileStorage::READ);
+            if (!saved.isOpened() || saved["Camera.type"].string() != "Rectified"
+                || saved["File.version"].string() != "1.0"
+                || int(saved["Camera.width"]) != intrinsics_left.width
+                || int(saved["Camera.height"]) != intrinsics_left.height)
+                throw runtime_error("Incompatible stereo map settings");
+            if (abs(double(saved["Camera1.fx"]) - intrinsics_left.fx) > 0.01 ||
+                abs(double(saved["Camera1.fy"]) - intrinsics_left.fy) > 0.01 ||
+                abs(double(saved["Camera1.cx"]) - intrinsics_left.ppx) > 0.01 ||
+                abs(double(saved["Camera1.cy"]) - intrinsics_left.ppy) > 0.01 ||
+                abs(double(saved["Stereo.b"]) - std::abs(tlr[0])) > 0.00001)
+                throw runtime_error("Camera calibration differs from saved map");
+        } else
+            directory = writeSettings(settings, intrinsics_left, intrinsics_right,
                                   std::abs(tlr[0]), cam_left.fps());
     }
     catch (const std::exception& error)
@@ -254,12 +277,13 @@ int main(int argc, char **argv) {
         cerr << error.what() << endl;
         return 1;
     }
-    cout << "Session: " << directory << endl;
-    ORB_SLAM3::System SLAM(argv[1], directory + "/D435i.yaml",
-                           ORB_SLAM3::System::STEREO, true, 0, file_name);
+    cout << (localize ? "Localizing in: " : "Session: ") << directory << endl;
+    ORB_SLAM3::System SLAM(vocabulary, directory + "/D435i.yaml",
+                           ORB_SLAM3::System::STEREO, true, 0, file_name, localize ? directory + "/map" : "");
     SLAM.stopOnTrackingThread = true;
     float imageScale = SLAM.GetImageScale();
 
+    int previousState = -1;
     double timestamp;
     cv::Mat im, imRight;
 
@@ -330,6 +354,12 @@ int main(int argc, char **argv) {
 #endif
         // Stereo images are already rectified.
         SLAM.TrackStereo(im, imRight, timestamp);
+        if (localize) {
+            const int state = SLAM.GetTrackingState();
+            if (state != previousState)
+                cout << (state == ORB_SLAM3::Tracking::OK ? "Tracking fixed map" : "Searching saved map...") << endl;
+            previousState = state;
+        }
 #ifdef REGISTER_TIMES
     #ifdef COMPILEDWITHC11
         std::chrono::steady_clock::time_point t_End_Track = std::chrono::steady_clock::now();
@@ -344,6 +374,10 @@ int main(int argc, char **argv) {
     try
     {
         SLAM.Shutdown();
+        if (localize) {
+            cout << "Localization stopped." << endl;
+            return 0;
+        }
         SLAM.SaveTrajectoryEuRoC(directory + "/CameraTrajectory.txt");
         SLAM.SaveKeyFrameTrajectoryEuRoC(directory + "/KeyFrameTrajectory.txt");
     }

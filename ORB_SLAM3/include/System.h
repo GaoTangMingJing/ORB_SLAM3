@@ -138,6 +138,8 @@ public:
     // All threads will be requested to finish.
     // It waits until all threads have finished.
     // This function must be called before saving the trajectory.
+    System(const string&, const string&, eSensor, bool, int, const string&, const string& fixedAtlas);
+    bool IsFixedMap() const { return fixedMap_; }
     void Shutdown();
     bool isShutDown();
 
@@ -245,6 +247,7 @@ private:
     std::mutex mMutexReset;
     bool mbReset;
     bool mbResetActiveMap;
+    bool fixedMap_ = false;
 
     // Change mode flags
     std::mutex mMutexMode;

@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Launch D435i localization with a saved Atlas and its calibration."""
+import argparse
+import os
+import re
+from pathlib import Path
+
+root = Path(__file__).resolve().parent
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("map", nargs="?", type=Path, help="session directory or map.osa")
+args = parser.parse_args()
+
+
+def complete(folder):
+    return all(p.is_file() and p.stat().st_size > 0
+               for p in (folder / "map.osa", folder / "D435i.yaml"))
+
+
+if args.map is None:
+    sessions = (d for d in (root / "maps").glob("D435i_*")
+                if re.fullmatch(r"D435i_[0-9]{8}_[0-9]{6}_.+", d.name) and complete(d))
+    folder = max(sessions, default=None,
+                 key=lambda d: d.name)
+    if folder is None:
+        parser.error("No saved D435i map with D435i.yaml in maps/")
+else:
+    folder = args.map.resolve()
+    if folder.name == "map.osa":
+        folder = folder.parent
+    if not complete(folder):
+        parser.error(f"Expected nonempty map.osa and D435i.yaml in {folder}")
+
+os.chdir(root)
+binary = "./Examples/Stereo/stereo_realsense_D435i"
+os.execl(binary, binary, "--localize", str(folder))

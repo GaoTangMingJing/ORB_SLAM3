@@ -16,14 +16,30 @@ docker exec -it -w /root/ORB_SLAM3/ORB_SLAM3 orb_slam3 bash
 进入容器后运行：
 
 ```bash
-./Examples/Stereo/stereo_realsense_D435i Vocabulary/ORBvoc.txt Examples/Stereo/RealSense_D435i.yaml
+cd /root/ORB_SLAM3/ORB_SLAM3
+./Examples/Stereo/stereo_realsense_D435i
 ```
 
-程序会读取 D435i 的左右红外图像，并在启动时读取相机内参和双目基线，生成本次运行的配置文件。运行期间按 `Ctrl+C` 正常退出，程序会保存地图和轨迹。
+默认使用 `Vocabulary/ORBvoc.txt` 和 `Examples/Stereo/RealSense_D435i.yaml`。也可在命令后依次指定词汇表和配置模板路径。
 
-## 输出
+程序会读取 D435i 的左右红外图像，并在启动时读取相机内参和双目基线，生成本次运行的配置文件。会话目录名使用中国标准时间。运行期间按 `Ctrl+C` 正常退出，程序会保存地图和轨迹。
 
-每次运行的文件保存在 `maps/D435i_日期_时间_随机码/`，包括：
+## 纯定位
+
+在同一容器源码目录运行，以下命令任选一条。
+
+```bash
+./localize
+./localize maps/D435i_20261212_171846_tlnmrz
+```
+
+默认按目录名中的北京时间选择最新的建图记录，跳过缺少或为空的 `map.osa`、`D435i.yaml`。手动指定时可传目录或 `map.osa` 路径。
+
+将相机对准建图时见过的场景。`Searching saved map...` 表示正在搜索，`Tracking fixed map` 表示已定位。橙线显示本次轨迹，按 Ctrl+C 退出，原地图和轨迹保持不变。
+
+## 建图输出
+
+每次建图的文件保存在 `maps/D435i_日期_时间_随机码/`，包括：
 
 - `D435i.yaml`：本次运行的相机参数
 - `map.osa`：保存的 ORB-SLAM3 地图

@@ -1815,7 +1815,7 @@ void Tracking::Track()
         cout << "ERROR: There is not an active map in the atlas" << endl;
     }
 
-    if(mState!=NO_IMAGES_YET)
+    if(mState!=NO_IMAGES_YET && !mpSystem->IsFixedMap())
     {
         if(mLastFrame.mTimeStamp>mCurrentFrame.mTimeStamp)
         {
@@ -1861,7 +1861,10 @@ void Tracking::Track()
 
     if(mState==NO_IMAGES_YET)
     {
-        mState = NOT_INITIALIZED;
+        if (mpSystem->IsFixedMap()) {
+            mState = LOST;
+            mpReferenceKF = nullptr;
+        } else mState = NOT_INITIALIZED;
     }
 
     mLastProcessedState=mState;
@@ -2139,6 +2142,16 @@ void Tracking::Track()
                 bOK = TrackLocalMap();
         }
 
+        if (mpSystem->IsFixedMap()) {
+            if (!bOK || mbVO || !mCurrentFrame.mpReferenceKF) {
+                mState = LOST;
+                mbVelocity = mbVO = false;
+                mLastProcessedState = LOST;
+                mpFrameDrawer->Update(this);
+                return;
+            }
+            mLastProcessedState = OK;
+        }
         if(bOK)
             mState = OK;
         else if (mState == OK)
@@ -2205,7 +2218,7 @@ void Tracking::Track()
         if(bOK || mState==RECENTLY_LOST)
         {
             // Update motion model
-            if(mLastFrame.isSet() && mCurrentFrame.isSet())
+            if(mLastFrame.isSet() && mCurrentFrame.isSet() && !(mpSystem->IsFixedMap() && mCurrentFrame.mnId == mnLastRelocFrameId))
             {
                 Sophus::SE3f LastTwc = mLastFrame.GetPose().inverse();
                 mVelocity = mCurrentFrame.GetPose() * LastTwc;
@@ -2785,6 +2798,7 @@ void Tracking::UpdateLastFrame()
     Sophus::SE3f Tlr = mlRelativeFramePoses.back();
     mLastFrame.SetPose(Tlr * pRef->GetPose());
 
+    if (mpSystem->IsFixedMap()) return;
     if(mnLastKeyFrameId==mLastFrame.mnId || mSensor==System::MONOCULAR || mSensor==System::IMU_MONOCULAR || !mbOnlyTracking)
         return;
 
@@ -3627,7 +3641,7 @@ bool Tracking::Relocalization()
     // If enough matches are found we setup a PnP solver
     ORBmatcher matcher(0.75,true);
 
-    vector<MLPnPsolver*> vpMLPnPsolvers;
+    vector<std::unique_ptr<MLPnPsolver>> vpMLPnPsolvers;
     vpMLPnPsolvers.resize(nKFs);
 
     vector<vector<MapPoint*> > vvpMapPointMatches;
@@ -3655,7 +3669,7 @@ bool Tracking::Relocalization()
             {
                 MLPnPsolver* pSolver = new MLPnPsolver(mCurrentFrame,vvpMapPointMatches[i]);
                 pSolver->SetRansacParameters(0.99,10,300,6,0.5,5.991);  //This solver needs at least 6 points
-                vpMLPnPsolvers[i] = pSolver;
+                vpMLPnPsolvers[i].reset(pSolver);
                 nCandidates++;
             }
         }
@@ -3678,7 +3692,7 @@ bool Tracking::Relocalization()
             int nInliers;
             bool bNoMore;
 
-            MLPnPsolver* pSolver = vpMLPnPsolvers[i];
+            MLPnPsolver* pSolver = vpMLPnPsolvers[i].get();
             Eigen::Matrix4f eigTcw;
             bool bTcw = pSolver->iterate(5,bNoMore,vbInliers,nInliers, eigTcw);
 

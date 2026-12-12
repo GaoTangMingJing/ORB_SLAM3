@@ -10,11 +10,15 @@
 
 ## 当前程序
 
+在容器内源码目录无参数启动双目程序，默认路径相对于工作目录解析。仍支持同时传入词汇表和模板路径。
+
 - 当前入口为 `ORB_SLAM3/Examples/Stereo/stereo_realsense_D435i.cc`，使用 D435i 左右红外相机做双目 SLAM，640×480、30 FPS。
 - 这是独立 C++ 程序，不是 ROS 节点。当前尚未接入 ROS 导航。
-- 相机启动后读取实际左右相机内参与基线，并从 `ORB_SLAM3/Examples/Stereo/RealSense_D435i.yaml` 模板生成本次运行配置，放在 `ORB_SLAM3/maps/D435i_.../D435i.yaml`。
+- 相机启动后读取实际左右相机内参与基线，并从 `ORB_SLAM3/Examples/Stereo/RealSense_D435i.yaml` 模板生成本次运行配置，放在 `ORB_SLAM3/maps/D435i_.../D435i.yaml`。会话目录名使用 `Asia/Shanghai` 时间，与容器默认 UTC 时区无关。
 - 正常按 Ctrl+C 退出后保存 `map.osa`、`CameraTrajectory.txt` 和 `KeyFrameTrajectory.txt` 到本次运行目录。地图目前是正常退出时保存，不是运行中的定时保存。
 - 运行命令和用户操作说明维护在仓库根目录 `README.md`。官方算法文档在内层 `ORB_SLAM3/README.md`，除非任务需要，不要覆盖它。
+
+- x86_64 Docker 内 D435i 入口默认使用 Mesa 软件渲染、关闭多重采样和 GTK 辅助功能桥，已有环境变量优先。重建容器时安装 libcanberra-gtk-module 和 libcanberra-gtk3-module。
 
 ## 构建和维护
 
@@ -30,3 +34,8 @@
 - 用户希望先和助手确认方案，再由助手执行；已经明确的任务直接执行，操作前简要说明范围。
 - 用户通常通过本会话查看结果。修改完成后说明改了什么和验证情况，不要要求用户代做本地文件操作。
 - 未经用户要求，不要从 ORB-SLAM3 上游拉取更新或改动依赖版本。项目以当前仓库为准。
+
+## 固定地图定位
+
+- 在内层源码目录运行 Python 3 启动器 `./localize [会话目录或 map.osa]`，默认按目录名中的北京时间排序。定位入口复用双目二进制的 `--localize` 分支。
+- 加载会话标定，选取 Atlas 内关键帧最多的有效子图。固定模式通过官方 Relocalization 和 TrackLocalMap 定位，丢失时继续搜索，禁止新建、重置或保存地图。加载成功和定位成功需分开判断。

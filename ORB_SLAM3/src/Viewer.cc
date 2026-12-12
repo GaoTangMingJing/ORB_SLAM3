@@ -200,6 +200,8 @@ void Viewer::Run()
             .SetBounds(0.0, 1.0, pangolin::Attach::Pix(175), 1.0, -1024.0f/768.0f)
             .SetHandler(new pangolin::Handler3D(s_cam));
 
+    vector<vector<Eigen::Vector3f>> paths;
+    bool tracking = false;
     pangolin::OpenGlMatrix Twc, Twr;
     Twc.SetIdentity();
     pangolin::OpenGlMatrix Ow; // Oriented with g in the z axis
@@ -277,6 +279,10 @@ void Viewer::Run()
             s_cam.Follow(Ow);
         }
 
+        if (mpSystem->IsFixedMap()) {
+            menuLocalizationMode = true;
+            menuReset = false;
+        }
         if(menuLocalizationMode && !bLocalizationMode)
         {
             mpSystem->ActivateLocalizationMode();
@@ -309,7 +315,24 @@ void Viewer::Run()
 
         d_cam.Activate(s_cam);
         glClearColor(1.0f,1.0f,1.0f,1.0f);
-        mpMapDrawer->DrawCurrentCamera(Twc);
+        const bool located = !mpSystem->IsFixedMap() || mpSystem->GetTrackingState() == Tracking::OK;
+        if (located)
+            mpMapDrawer->DrawCurrentCamera(Twc);
+        if (mpSystem->IsFixedMap()) {
+            if (located) {
+                if (!tracking) paths.emplace_back();
+                Eigen::Vector3f position(Twc.m[12], Twc.m[13], Twc.m[14]);
+                if (paths.back().empty() || (paths.back().back() - position).norm() > 0.01f)
+                    paths.back().push_back(position);
+            }
+            tracking = located;
+            glColor3f(0.95f, 0.35f, 0.05f);
+            for (const auto& path : paths) {
+                glBegin(GL_LINE_STRIP);
+                for (const auto& point : path) glVertex3fv(point.data());
+                glEnd();
+            }
+        }
         if(menuShowKeyFrames || menuShowGraph || menuShowInertialGraph || menuShowOptLba)
             mpMapDrawer->DrawKeyFrames(menuShowKeyFrames,menuShowGraph, menuShowInertialGraph, menuShowOptLba);
         if(menuShowPoints)
