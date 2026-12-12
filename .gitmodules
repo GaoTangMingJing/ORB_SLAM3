@@ -1,0 +1,9 @@
+[submodule "Pangolin"]
+	path = Pangolin
+	url = https://github.com/stevenlovegrove/Pangolin.git
+[submodule "librealsense"]
+	path = librealsense
+	url = https://github.com/realsenseai/librealsense.git
+[submodule "opencv-4.4.0"]
+	path = opencv-4.4.0
+	url = https://github.com/opencv/opencv.git

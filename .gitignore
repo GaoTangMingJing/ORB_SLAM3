@@ -1,0 +1,28 @@
+# Build outputs
+build/
+lib/
+*.o
+*.so
+*.a
+
+# Logs
+*.log
+
+# SLAM maps and trajectories
+*.osa
+CameraTrajectory.txt
+KeyFrameTrajectory.txt
+
+# ROS
+devel/
+install/
+log/
+*.bag
+
+# IDE
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
