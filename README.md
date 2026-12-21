@@ -59,3 +59,8 @@ docker exec -it orb_slam3 bash
 ```bash
 cmake --build build -j4 --target stereo_realsense_D435i
 ```
+
+# 准备尝试的方案
+1.ORB-SLAM3 + Fast-FoundationStereo + 占据地图。
+2.ORB-SLAM3 + RGB 地面语义分割 + IPM
+3.ORBSLAM3-grid-mapper 和 orb_slam2_ros_oc
